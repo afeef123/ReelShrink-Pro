@@ -1,29 +1,124 @@
-name: Build ReelShrink Pro APK
+name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  build-apk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pdf_master_app
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip Android project
-        run: unzip -o ReelShrink-Pro-Android.zip
+      - name: Extract Flutter project
+        working-directory: .
+        run: unzip -oq pdf_toolbox_flutter_github.zip
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v3
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
         with:
-          gradle-version: 8.5
-      - name: Build Debug APK
-        working-directory: reelshrink-pro-android
-        run: gradle assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          channel: stable
+          cache: true
+      - name: Initialize platform files for launcher icons
+        run: flutter create --no-pub --platforms=android,ios --project-name pdf_master_app --org com.afeef123.pdftoolbox .
+      - name: Configure MainActivity (Fingerprint lock + Open PDF with app)
+        run: |
+          MAIN_KT=$(find android/app/src/main/kotlin -name "MainActivity.kt" | head -n 1)
+          PKG_LINE=$(head -n 1 "$MAIN_KT")
+          cat > "$MAIN_KT" <<KOTLIN
+          $PKG_LINE
+
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Bundle
+          import android.provider.OpenableColumns
+          import io.flutter.embedding.android.FlutterFragmentActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+          import java.io.File
+          import java.io.FileOutputStream
+
+          class MainActivity : FlutterFragmentActivity() {
+              private val channelName = "com.afeef123.pdftoolbox/open_pdf"
+              private var initialPdfPayload: Map<String, String>? = null
+              private var methodChannel: MethodChannel? = null
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  initialPdfPayload = extractPdfFromIntent(intent)
+              }
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  setIntent(intent)
+                  val payload = extractPdfFromIntent(intent)
+                  if (payload != null) {
+                      methodChannel?.invokeMethod("onOpenPdf", payload)
+                  }
+              }
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+                  methodChannel?.setMethodCallHandler { call, result ->
+                      if (call.method == "getInitialPdf") {
+                          result.success(initialPdfPayload)
+                          initialPdfPayload = null
+                      } else {
+                          result.notImplemented()
+                      }
+                  }
+              }
+
+              private fun extractPdfFromIntent(intent: Intent?): Map<String, String>? {
+                  if (intent?.action != Intent.ACTION_VIEW) return null
+                  val uri: Uri = intent.data ?: return null
+                  return try {
+                      var name = "document.pdf"
+                      contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                          if (c.moveToFirst()) {
+                              val col = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                              if (col >= 0 && !c.isNull(col)) name = c.getString(col)
+                          }
+                      }
+                      val safeName = name.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
+                      val outFile = File(cacheDir, "opened_\${System.currentTimeMillis()}_\$safeName")
+                      contentResolver.openInputStream(uri)?.use { input ->
+                          FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                      } ?: return null
+                      mapOf("path" to outFile.absolutePath, "name" to name)
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+          }
+          KOTLIN
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
+      - name: Build release APK (split per ABI for smaller size)
+        run: flutter build apk --release --split-per-abi
+      - uses: actions/upload-artifact@v4
         with:
-          name: ReelShrink-Pro-APK
-          path: reelshrink-pro-android/app/build/outputs/apk/debug/app-debug.apk
+          name: pdf-toolbox-release-apk
+          path: pdf_master_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if-no-files-found: error
+      - name: Publish APK as a GitHub Release download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.1.${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk#PDF-Toolbox.apk \
+            --title "PDF Toolbox $TAG" \
+            --notes "Install the Android APK from this release. Built automatically by GitHub Actions." \
+            --target "$GITHUB_SHA"
