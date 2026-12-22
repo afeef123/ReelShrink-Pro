@@ -8,47 +8,65 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip Android project
-        run: |
-          if [ -f "ReelShrink-Pro-Android.zip" ]; then
-            rm -rf build_src
-            mkdir -p build_src
-            unzip -oq ReelShrink-Pro-Android.zip -d build_src
-          fi
-
-      - name: Set up Java 21
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Gradle 8.5
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: 8.5
+          gradle-version: '8.5'
 
-      - name: Locate Android project & build Debug APK
+      - name: Prepare project folder
+        run: |
+          mkdir -p build_src
+          if [ -f "ReelShrink-Pro-Android.zip" ]; then
+            unzip -o -q ReelShrink-Pro-Android.zip -d build_src
+          else
+            cp -r . build_src/
+          fi
+
+      - name: Decode Release Keystore (if configured)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/release.jks"
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -f "build_src/reelshrink-pro-android/settings.gradle.kts" ]; then
-            PROJECT_DIR="build_src/reelshrink-pro-android"
-          elif [ -f "build_src/settings.gradle.kts" ]; then
-            PROJECT_DIR="build_src"
-          elif [ -f "reelshrink-pro-android/settings.gradle.kts" ]; then
-            PROJECT_DIR="reelshrink-pro-android"
+            PROJ_DIR="build_src/reelshrink-pro-android"
           else
-            PROJECT_DIR="."
+            PROJ_DIR="build_src"
           fi
-          echo "Building project in: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          gradle assembleDebug --no-daemon
-          echo "APK_PATH=$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
+          cd "$PROJ_DIR"
+          if [ -n "$KEYSTORE_PATH" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Building Release-Signed APK..."
+            gradle assembleRelease --no-daemon
+            APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          else
+            echo "Keystore secrets not set — building Debug APK..."
+            gradle assembleDebug --no-daemon
+            APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          fi
+          cp "$APK_PATH" "$GITHUB_WORKSPACE/ReelShrink-Pro.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ReelShrink-Pro-APK
-          path: ${{ env.APK_PATH }}
+          path: ReelShrink-Pro.apk
