@@ -2,7 +2,7 @@
 
 **Compress videos for Reels, Shorts, WhatsApp, and everyday sharing.**
 
-[**Download the Android APK**](https://github.com/afeef123/ReelShrink-Pro/releases/download/android-preview/ReelShrink-Pro.apk) · [Release notes](https://github.com/afeef123/ReelShrink-Pro/releases/tag/android-preview)
+[**Download the Android preview APK**](https://github.com/afeef123/ReelShrink-Pro/releases/download/android-preview/ReelShrink-Pro.apk) · [Release notes](https://github.com/afeef123/ReelShrink-Pro/releases/tag/android-preview) · [Recent CI builds](https://github.com/afeef123/ReelShrink-Pro/actions/workflows/build-apk.yml)
 
 For a quick export, choose a sharing preset. For a strict upload limit, set a target size and compare the result with the original before sharing.
 
@@ -19,18 +19,18 @@ For a quick export, choose a sharing preset. For a strict upload limit, set a ta
 
 ## Android installation
 
-Download `ReelShrink-Pro.apk` from the link above and open it on your Android device. The APK is a debug build published as a preview.
+Download `ReelShrink-Pro.apk` from the preview release and open it on your Android device. This published APK is a debug build. To try a newer CI build, open a successful run under Recent CI builds and download its `ReelShrink-Pro-APK` artifact. GitHub may require sign-in to download artifacts.
 
 ## Build from source
 
-Extract [`ReelShrink-Pro-Android.zip`](./ReelShrink-Pro-Android.zip), then run the following from the extracted project using Java 17, Gradle 8.5, and the Android SDK.
+Extract [`ReelShrink-Pro-Android.zip`](./ReelShrink-Pro-Android.zip), then run the following from the extracted project using JDK 21, Gradle 8.5, and the Android SDK, matching the CI environment.
 
 ```sh
 cd reelshrink-pro-android
 gradle assembleDebug
 ```
 
-The APK is created at `app/build/outputs/apk/debug/app-debug.apk`. The [GitHub Actions workflow](https://github.com/afeef123/ReelShrink-Pro/actions/workflows/build-apk.yml) runs the same build.
+The APK is created at `app/build/outputs/apk/debug/app-debug.apk`. The [GitHub Actions workflow](https://github.com/afeef123/ReelShrink-Pro/actions/workflows/build-apk.yml) builds a debug APK when release signing is unavailable.
 
 ---
 
