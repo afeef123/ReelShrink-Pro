@@ -1,8 +1,16 @@
+<div align="center">
+
 # ReelShrink Pro
 
 **Compress videos for Reels, Shorts, WhatsApp, and everyday sharing.**
 
-[**Download the Android preview APK**](https://github.com/afeef123/ReelShrink-Pro/releases/download/android-preview/ReelShrink-Pro.apk) · [Release notes](https://github.com/afeef123/ReelShrink-Pro/releases/tag/android-preview) · [Recent CI builds](https://github.com/afeef123/ReelShrink-Pro/actions/workflows/build-apk.yml)
+Batch video compression · Target file size · Android preview
+
+[![Download Android preview APK](https://img.shields.io/badge/Download_APK-Android_Preview-087D83?style=for-the-badge&logo=android&logoColor=white)](https://github.com/afeef123/ReelShrink-Pro/releases/download/android-preview/ReelShrink-Pro.apk)
+
+[Release notes](https://github.com/afeef123/ReelShrink-Pro/releases/tag/android-preview) · [Report a bug](https://github.com/afeef123/ReelShrink-Pro/issues/new)
+
+</div>
 
 For a quick export, choose a sharing preset. For a strict upload limit, set a target size and compare the result with the original before sharing.
 
